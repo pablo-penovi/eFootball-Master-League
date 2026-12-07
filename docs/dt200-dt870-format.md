@@ -120,7 +120,7 @@ python tools/pesdb_census.py coverage <file> --table "Player.bin/400" --show-unk
 | `PlayerSkill.bin` | 104 × 72 | 104 × 72 | layout cracked | | bit 7 + pair key unexplained |
 | `Tactics.bin` | 12 × 1,780 | 12 × 1,762 | **100%** | — | 0% |
 | `TacticsFormation.bin` | 12 × 19,580 | 12 × 19,382 | **100%** | — | 0% |
-| `CompetitionUnit.bin` | 2,472 × 75 | 2,472 × 60 | header + all 21 names | | bytes 34–52 |
+| `CompetitionUnit.bin` | 2,472 × 75 (2,704 × 82 from build 27110419) | 2,472 × 60 | header + every name slot | | bytes 34–52 |
 | `CompetitionEntry.bin` | 12 × 712 | 12 × 693 | **100%** | — | 0% |
 | `CompetitionTournamentDetail.bin` | 8 × 1,405 | identical | keys cracked | | `@6` payload |
 | `PlayerVariationDetail.bin` | 168 × 1,375 | 168 × 11,558 | id + name | | header bits |
@@ -597,10 +597,25 @@ dt870's per-phase divergence is meaningful, writing both rows to the same value 
 
 ## Competitions are a tree, and the pyramid is readable
 
-**`CompetitionUnit.bin` is a uniform table, not a mixed-size one.** Stride 2,472 throughout; 75
-records in dt200, 60 in dt870. The "21 records of 115 bytes" in the prior notes is really the
-**name array inside every record**: `56-byte header + 21 × 115 + 1 pad = 2,472`. The 21 slots are
-languages, plain NUL-padded UTF-8 — **English is slot 15** (slot 19 is a second English).
+**`CompetitionUnit.bin` is a uniform table, not a mixed-size one.** One stride per file; the
+"21 records of 115 bytes" in the prior notes is really the **name array inside every record**.
+The slots are languages, plain NUL-padded UTF-8. Two layouts exist, chosen by record size (and
+sane, unique ids at `+10`) in `tools/competition_unit.py`, which every reader and writer goes
+through:
+
+| build | record | layout | records | English | second English |
+|---|---|---|---|---|---|
+| up to 25359256 | 2,472 | `56 + 21 × 115 + 1` zero pad | 75 (dt200), 60 (dt870) | slot 15 | slot 19 |
+| 27110419 on | 2,704 | `56 + 23 × 115 + 3` zero pad | 82 (dt200) | slot 16 | slot 21 |
+
+Build 27110419 inserted Hindi at slot 10 and Malay at slot 17; the header did not move. Slot
+order of the 2,704 layout, read off record 0 ("Club International Cup"): `ko ja es-419 tr el ar
+id fr th pt hi it es de zh-Hans zh-Hant en ms pt-BR nl sv en-2 ru`; the 2,472 layout is the same
+without `hi` and `ms`. The two Spanish slots are told apart only by wording (slot 2 has
+"Eliminatoria", "Copa de las Américas"; slot 12 "Copa de Europa"), so `es-419`/`es` is a best
+reading. **This is not Team.bin's slot order.** Only English is relied on; a rename writes the
+same name into every slot. A write is gated by a per-record round-trip (header verbatim, every
+name re-encoded and NUL-padded, the pad zero) on top of the WESYS container proof.
 
 | offset | width | meaning |
 |---|---|---|

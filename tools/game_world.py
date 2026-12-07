@@ -59,6 +59,7 @@ TOOLS = Path(__file__).resolve().parent
 REPO = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 sys.path.insert(0, str(TOOLS / "vendor" / "sider"))
+import competition_unit  # noqa: E402
 import cpk_patch  # noqa: E402
 import pesdb  # noqa: E402
 import team_bin  # noqa: E402
@@ -275,13 +276,12 @@ def decode_competitions(arch: Archive) -> tuple[dict[int, dict], dict[int, list[
     comps = {}
     cu = arch.table("CompetitionUnit.bin")
     if cu is not None:
-        for r in range(len(cu) // 2472):
-            b = cu[r * 2472:(r + 1) * 2472]
-            cid = struct.unpack_from("<H", b, 10)[0]
-            names = [_text(b[56 + i * 115:56 + (i + 1) * 115]) for i in range(21)]
-            comps.setdefault(cid, {"id": cid, "name": names[15] or names[19] or names[0],
-                                   "lower": struct.unpack_from("<H", b, 4)[0],
-                                   "parent": struct.unpack_from("<H", b, 6)[0]})
+        for c in competition_unit.competitions(cu):    # refuses a layout it does not know
+            names = competition_unit.slot_names(cu, c)
+            # "parent" is the division ABOVE (+6), which the tier walk follows; 0 when none
+            comps.setdefault(c.comp_id, {"id": c.comp_id,
+                                         "name": names["en"] or names["en-2"] or next(iter(names.values())),
+                                         "lower": c.below or 0, "parent": c.above or 0})
     members: dict[int, list[int]] = defaultdict(list)
     ctl = arch.table("CategoryTeamList.bin")
     if ctl is not None:

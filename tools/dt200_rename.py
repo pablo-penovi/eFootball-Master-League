@@ -10,10 +10,11 @@ Inputs (either may be absent):
 Teams: every language slot of the Team.bin name array (70 bytes each, split by a 10-byte
 abbreviation), through tools/team_bin.py, which knows both the 1,600-byte record (21 slots,
 abbreviation @886) and build 27110419's 1,736-byte one (23 slots, abbreviation @956), plus an
-alphabetical reorder of each affected CategoryTeamList league. Competitions: CompetitionUnit.bin — 75 records x 2472 bytes, id at
-u16@10 (joins CategoryTeamList.category), then 21 language slots x 115 bytes of UTF-8
-NUL-padded name starting at +56. Konami's own licensed entries repeat the identical real name
-in all 21 slots, so we do the same for both files — the two-English-slot ambiguity disappears.
+alphabetical reorder of each affected CategoryTeamList league. Competitions: CompetitionUnit.bin,
+through tools/competition_unit.py, which knows both the 2,472-byte record (21 language slots of
+115 bytes, English in slot 15) and build 27110419's 2,704-byte one (23 slots, English in 16); the
+id at u16@10 joins CategoryTeamList.category. Konami's own licensed entries repeat the identical
+real name in every slot, so we do the same for both files — the two-English-slot ambiguity disappears.
 Fixed-length fields: an edit can never change the payload length. Every file is gated by a
 round-trip proof of the UNMODIFIED file first (repo rule). Backups taken.
 
@@ -33,6 +34,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from vendor.sider import wesys
+import competition_unit
 import team_bin
 
 PESDB = ROOT / "build/tree_base/common/etc/pesdb"
@@ -42,12 +44,8 @@ BACKUP = ROOT / "build" / "backups"
 # gated by its byte-exact record round-trip. Clubs populate ja / en / zh-Hans (947 of 981
 # records in the 1,600 build) + the abbreviation; the other slots carry national teams only.
 
-# CompetitionUnit.bin layout (decoded 2026-08-23): fixed records, fixed name fields.
-CU_REC = 2472            # bytes per record
-CU_ID_OFF = 10           # u16 competition id (== CategoryTeamList.category)
-CU_NAMES_OFF = 56        # 21 language slots follow the 56-byte header
-CU_SLOT = 115            # bytes per name slot, UTF-8, NUL-padded
-CU_SLOTS = 21
+# CompetitionUnit.bin: the layout lives in tools/competition_unit.py, chosen by record size
+# (2,472 or 2,704) and sane ids, and gated by its byte-exact record round-trip.
 
 
 def load(fn):
@@ -92,7 +90,7 @@ def load_team_renames(path):
 
 
 def rename_competitions(dry):
-    """The CompetitionUnit.bin pass: real league names into all 21 language slots."""
+    """The CompetitionUnit.bin pass: real league names into every language slot."""
     src = ROOT / "build" / "dt200_comp_renames.json"
     if not src.exists():
         return
@@ -101,43 +99,36 @@ def rename_competitions(dry):
 
     raw, pay, nib = load("CompetitionUnit.bin")
     lvl = prove("CompetitionUnit.bin", raw, pay, nib)
-    if len(pay) % CU_REC:
-        raise SystemExit(f"CompetitionUnit.bin payload {len(pay)} not a multiple of {CU_REC} — layout drifted, refusing.")
+    try:
+        lay = competition_unit.prove_round_trip(bytes(pay))
+    except ValueError as exc:      # LayoutError or RoundTripError
+        raise SystemExit(str(exc))
+    print(f"  CompetitionUnit.bin: {lay.record_size:,}-byte records round-trip EXACT ({len(lay.slots)} language slots)")
     original_len = len(pay)
-
-    by_id = {}
-    for r in range(len(pay) // CU_REC):
-        by_id[struct.unpack_from("<H", pay, r * CU_REC + CU_ID_OFF)[0]] = r * CU_REC
+    before = {c.comp_id: c for c in competition_unit.competitions(bytes(pay))}
 
     applied = 0
     for cid, real in sorted(comp.items()):
-        o = by_id.get(cid)
-        if o is None:
+        if cid not in before:
             print(f"  ! competition id {cid} not in file — skipped")
             continue
-        enc = real.encode("utf-8")
-        if len(enc) > CU_SLOT - 1:
-            raise SystemExit(f"'{real}' encodes to {len(enc)} bytes — over the {CU_SLOT - 1} limit, refusing.")
-        old = pay[o + CU_NAMES_OFF + 15 * CU_SLOT:o + CU_NAMES_OFF + 15 * CU_SLOT + CU_SLOT].split(b"\0")[0]
-        for s in range(CU_SLOTS):
-            f = o + CU_NAMES_OFF + s * CU_SLOT
-            pay[f:f + CU_SLOT] = enc + b"\0" * (CU_SLOT - len(enc))
-        applied += 1
-        print(f"  {cid}: '{old.decode('utf-8', 'replace')}' -> '{real}'")
+        try:
+            applied += competition_unit.rename(pay, cid, real)
+        except ValueError as exc:
+            raise SystemExit(f"competition {cid}: {exc}; refusing.")
+        print(f"  {cid}: '{before[cid].name}' -> '{real}'")
 
     if len(pay) != original_len:
         raise SystemExit("payload length changed — impossible for fixed fields, refusing.")
-    # read-back: every touched slot must decode to exactly the intended name
+    # read-back: every language slot of every touched record must decode to exactly the intended name
+    after = {c.comp_id: c for c in competition_unit.competitions(bytes(pay))}
     for cid, real in comp.items():
-        o = by_id.get(cid)
-        if o is None:
+        if cid not in after:
             continue
-        for s in range(CU_SLOTS):
-            f = o + CU_NAMES_OFF + s * CU_SLOT
-            got = bytes(pay[f:f + CU_SLOT]).split(b"\0")[0].decode("utf-8")
+        for lang, got in competition_unit.slot_names(bytes(pay), after[cid]).items():
             if got != real:
-                raise SystemExit(f"read-back mismatch id {cid} slot {s}: '{got}'")
-    print(f"applied {applied} competition names (all {CU_SLOTS} language slots each, read-back verified)")
+                raise SystemExit(f"read-back mismatch id {cid} slot {lang}: '{got}'")
+    print(f"applied {applied} competition names (all {len(lay.slots)} language slots each, read-back verified)")
     if not dry:
         write_out("CompetitionUnit.bin", pay, nib, lvl)
 
