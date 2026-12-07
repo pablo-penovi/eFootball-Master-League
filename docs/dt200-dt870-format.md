@@ -447,10 +447,12 @@ English stays at 396, so a reader that only took the English name kept working b
 Anything that read the abbreviation at 886 now got the German name. The old 490-byte name write
 at 396 runs past seven language slots. `tools/team_bin.py` holds both layouts, picks one by
 record size, and refuses to write unless every record re-encodes byte-exact from its parsed
-fields. Every Team.bin reader and writer goes through it. The slot languages were read off the
-national teams' translations, and the old file was not on hand to compare slot by slot, so
-treat the labels other than `en` as likely. A rename writes every slot, so nothing depends on
-them.
+fields. Every Team.bin reader and writer goes through it. The slot languages were checked
+against national teams' names: Netherlands reads Nederland in `nl`, Deutschland in `de`, Belanda
+in both `ms` and `id`. Japan is Jepun in `ms` and Jepang in `id`, which separates Malay from
+Indonesian. The one thing a name cannot settle is the order inside the pairs es / es-419 and
+pt / pt-BR, which carry identical text in every record checked. A rename writes every slot, so
+nothing depends on that.
 
 ### Negative results worth recording
 
