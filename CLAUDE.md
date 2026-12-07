@@ -96,6 +96,11 @@ Recorded so paths don't have to be rediscovered. Verify before relying on them.
 - CPK and IoStore code: `tools/vendor/efootball-player-tool/`, from the eFootball Player Editor,
   which opens dt200 directly with no cpkmakec and no unzlib tool (upstream is not public)
 - Extract dt200's tables into a tree: `python tools/cpk_patch.py extract <cpk> <out_dir>`
+- **dt200 hashes its file names** (build 27110419 on; dt870 too): each file is stored as
+  `sha256(PATH.upper())`, e.g. `COMMON/ETC/PESDB/PLAYER.BIN` -> `2cc69818…`. Trees always use real
+  paths: `cpk_patch` extracts through `tools/data/dt200_paths.txt` and hashes tree paths on build
+  (`tools/dt200_names.py`). After a Konami patch, run `tools/dt200_path_map.py` to re-discover the
+  list. Files it cannot name extract and patch under their digest.
 
 ### Source data — where every export actually lives
 

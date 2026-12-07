@@ -9,6 +9,10 @@ clean), this tool makes the game's current file our new base:
   3. re-extract build/tree_base from it
   4. sanity-check the tree (key pesdb files present, file count plausible)
 
+From build 27110419 dt200 stores files under hashed names. Extraction writes them back at their
+paths from tools/data/dt200_paths.txt; files with no known path keep their digest name. If a
+Konami patch adds files, run tools/dt200_path_map.py to name them, then this tool again.
+
 Run ONLY after you've confirmed the game boots clean with its current dt200.
 
 Usage: python tools/rebaseline.py
@@ -60,11 +64,16 @@ def main() -> int:
     import cpk_patch
     n = cpk_patch.extract(REPO_BASE, TREE_BASE)
     print(f"extracted {n} files into {TREE_BASE.relative_to(REPO)}")
+    unmapped = cpk_patch.names(cpk_patch.load(REPO_BASE)).unmapped()
+    if unmapped:
+        print(f"{len(unmapped)} hashed file(s) have no known path and keep their digest name "
+              "(run tools/dt200_path_map.py to name more).")
 
     missing = [f for f in MUST_EXIST if not (TREE_BASE / f).exists()]
     if missing:
         sys.exit("SANITY FAIL — missing from the new tree: " + ", ".join(missing) +
-                 "\nThe old tree was kept beside it; nothing else was touched.")
+                 "\nThe old tree was kept beside it; nothing else was touched."
+                 "\nIf the archive uses hashed names, run tools/dt200_path_map.py, then this again.")
     if n < 100:
         sys.exit(f"SANITY FAIL — only {n} files extracted; that is not a full dt200.")
     print("sanity OK — key pesdb files present.")

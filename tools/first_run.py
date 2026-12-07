@@ -98,6 +98,11 @@ def main() -> int:
         os.replace(tmp, BASE_CPK)
         if TREE_BASE.exists():
             shutil.rmtree(TREE_BASE)
+    if TREE_BASE.exists() and not (TREE_BASE / "common/etc/pesdb/Player.bin").exists():
+        # Unpacked before dt200's hashed names were mapped (build 27110419): every file sits at
+        # its digest and Play Match finds none of them. Unpack again at the real paths.
+        say("Your unpacked game files predate the hashed-name map; unpacking them again…")
+        shutil.rmtree(TREE_BASE)
     if not TREE_BASE.exists():
         say("Unpacking it…")
         sys.path.insert(0, str(TOOLS))

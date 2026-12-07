@@ -21,6 +21,12 @@ Why patch instead of rebuild
     What it cannot do is ADD a file: the TOC has a fixed row count. A tree file that the archive
     does not already carry is refused, never silently dropped.
 
+Hashed names (dt200 from build 27110419)
+    The archive stores each file as sha256(PATH.upper()) instead of its path (dt200_names.py).
+    Trees always use paths: `extract` writes each file at its path from
+    tools/data/dt200_paths.txt (a file with no known path keeps its digest as its name), and
+    `tree_changes` hashes a tree path to find its entry. Archives with plain paths pass through.
+
 Gates (nothing is written unless both pass)
     - before: the TOC must re-serialise byte-exact from its parsed form (prove_toc_round_trip).
       If it cannot, we do not understand this archive well enough to edit its TOC.
@@ -36,11 +42,14 @@ from __future__ import annotations
 
 import argparse
 import sys
+import weakref
 from pathlib import Path
 
 VENDOR = Path(__file__).resolve().parent / "vendor" / "efootball-player-tool"
 sys.path.insert(0, str(VENDOR))
 import cpk as _cpk  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dt200_names  # noqa: E402
 
 
 class CpkPatchError(Exception):
@@ -55,12 +64,28 @@ def load(path: Path | str) -> _cpk.Cpk:
     return _cpk.open_cpk(str(path))
 
 
+_name_maps: "weakref.WeakKeyDictionary[_cpk.Cpk, dt200_names.NameMap]" = weakref.WeakKeyDictionary()
+
+
+def names(archive: _cpk.Cpk) -> dt200_names.NameMap:
+    """The archive's path <-> stored-name map, built once per parsed archive."""
+    nm = _name_maps.get(archive)
+    if nm is None:
+        nm = _name_maps[archive] = dt200_names.NameMap(f.path for f in archive.files)
+    return nm
+
+
 def find(archive: _cpk.Cpk, suffix: str) -> _cpk.CpkFile | None:
     """The first entry whose path ends with `suffix` at a path boundary. Case-insensitive,
-    either slash direction: "Player.bin" and "common/etc/pesdb/Player.bin" both match."""
+    either slash direction: "Player.bin" and "common/etc/pesdb/Player.bin" both match.
+    On a hashed archive the path comes from the name map; a full path also matches by hash."""
     want = _norm(suffix)
+    nm = names(archive)
+    stored = nm.archive_name(suffix)
+    if stored is not None:
+        return archive.get(stored)
     for f in archive.files:
-        p = _norm(f.path)
+        p = _norm(nm.logical(f.path))
         if p == want or p.endswith("/" + want):
             return f
     return None
@@ -74,9 +99,10 @@ def read(archive: _cpk.Cpk, suffix: str) -> bytes | None:
 
 def extract(cpk_path: Path | str, out_dir: Path | str) -> int:
     archive = load(cpk_path)
+    nm = names(archive)
     out_dir = Path(out_dir)
     for f in archive.files:
-        target = out_dir / f.path.replace("\\", "/").lstrip("/")
+        target = out_dir / nm.logical(f.path).replace("\\", "/").lstrip("/")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(archive.read(f.path))
     return len(archive.files)
@@ -95,14 +121,14 @@ def tree_changes(archive: _cpk.Cpk, tree: Path) -> dict[str, bytes]:
 
     Stray `.bak` files are skipped. Any other file the archive does not carry is an error: the
     TOC cannot grow, and dropping it silently would ship a build missing an edit."""
-    by_norm = {_norm(f.path): f.path for f in archive.files}
+    nm = names(archive)
     changes: dict[str, bytes] = {}
     unknown: list[str] = []
     for p in sorted(tree.rglob("*")):
         if not p.is_file() or p.suffix.lower() == ".bak":
             continue
         rel = p.relative_to(tree).as_posix()
-        path = by_norm.get(_norm(rel))
+        path = nm.archive_name(rel)
         if path is None:
             unknown.append(rel)
             continue
@@ -179,10 +205,12 @@ def main() -> int:
     try:
         if args.cmd == "list":
             archive = load(args.cpk)
+            nm = names(archive)
             for f in archive.files:
-                if args.grep.lower() in f.path.lower():
+                shown = nm.logical(f.path)
+                if args.grep.lower() in shown.lower():
                     flag = " [CRILAYLA]" if f.compressed else ""
-                    print(f"{f.offset:>12,}  {f.size:>12,}  {f.path}{flag}")
+                    print(f"{f.offset:>12,}  {f.size:>12,}  {shown}{flag}")
             print(f"{len(archive.files)} files, align={archive.align}")
         elif args.cmd == "extract":
             n = extract(args.cpk, args.out_dir)
