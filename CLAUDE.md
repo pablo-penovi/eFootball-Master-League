@@ -22,12 +22,16 @@ host, built on Efootball-Sider's GPL-3.0 `rust_sider` ([VENDOR.md](tools/vendor/
 
 ## Standing instructions
 
-- **Never hand-roll the binary formats.** Superseded 2026-08-19: we now read and write
-  `PlayerAssignment.bin` directly, but *only* through vendored Sider code whose layouts and
-  cipher came from upstream. CPK containers are handled the same way, only through the
-  vendored Player Editor `cpk.py` via `tools/cpk_patch.py`. Do not write a new parser from
-  scratch, and do not edit the vendored files in place. Re-pull from upstream so the diff stays
-  visible.
+- **Binary formats come from upstream first.** Game files are read and written through
+  vendored code whose layouts and cipher came from upstream: Sider for the pesdb tables and
+  WESYS, the Player Editor's `cpk.py` (via `tools/cpk_patch.py`) for CPK containers. Vendored
+  files stay as upstream ships them; re-pull from upstream so the diff stays visible.
+  **The one exception:** a Konami patch changes a format the vendored code cannot read, and
+  upstream is inactive. Then a single project module owns that format, following
+  `tools/team_bin.py` and `tools/competition_unit.py`. Such a module takes its layout from the
+  real file and records it in `docs/dt200-dt870-format.md`. It detects the layout and refuses
+  one it does not know, proves every record round-trips byte for byte before any write, and has
+  tests on small synthetic records that run without the game installed.
 - **No write happens without a byte-exact round-trip proof first.** `prove_round_trip()` in
   `tools/ml_apply.py` rebuilds the *unmodified* source file and compares byte for byte. If it
   cannot, we do not understand the format well enough to be trusted, and nothing is written.
