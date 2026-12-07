@@ -26,6 +26,29 @@ report / popup / identity-check scripts and the stat-labelling snapshots.
 
 Upstream is not public, so it cannot be re-pulled. Every local change is listed here.
 
+Made 2026-12-07, for eFootball build 27110419 (Steam update of 2026-12-05):
+
+- `memprobe/host/signatures.txt`: four signatures failed on this build.
+  - `team_total`: the loop prologue was reordered (`mov esi,slots` replaced `lea esi,[rdi+K]`,
+    and `xor edi,edi` moved after the `lea rbx`). The pattern now starts at `mov ebp,r8d`.
+    `stats_get` failed only because it is reached through this call. Its own shape is unchanged.
+  - `skill_by_sel` now tail-jumps to a *gated* skill test. It checks the record, a global
+    and the global's `+0x5F8` object before it tests the bit at `+0xC0`. The old ungated pattern
+    now matches a sibling that reads `+0xCC`, and `skill_by_sel` does not call that sibling.
+    `skill_test` therefore moved below `skill_by_sel` and is reached by `at=skill_tail`. The
+    `=skill_test` constraint was dropped, because `skill_by_sel` hits only once without it.
+    `skill_bits` is now `0x4D`, up from `0x4B`.
+  - `roster_rec` has the same meaning in a new shape: `cmp edx,slots; jge`, then the lineup
+    lookup and `imul`. The record stride grew from `0x198` to `0x1A8`.
+- `memprobe/host/src/sigscan.rs`, test module: `HISTORY` is pinned to build 27110419. The values
+  were read by hand from the disassembly of the untouched exe.
+- `memprobe/host/src/statsexport.rs`: comments, and the PID caveat written into every export, now
+  give the stride as `rec_stride` (0x1A8) instead of a fixed 0x198.
+- `bin/dxgi.dll` was rebuilt from these sources with `memprobe/build_host_linux.sh --test`, and
+  the offline signature test passed against the untouched build-27110419 exe.
+- Still unverified in-game on this build: that the PID still sits 8 bytes before each record,
+  and which of the two skill bit arrays (`+0xC0` or `+0xCC`) the player's skills live in.
+
 Made 2026-11-07, for eFootball build 25359256 and for building on Linux:
 
 - `memprobe/host/signatures.txt`, `team_obj`: the old pattern (`add rax,imm32; imul; mov

@@ -4,7 +4,7 @@
 //!
 //! 1. 按 mgr 读两队 x 40 槽 x 119 个 id 的 9 段计数 (布局见 statshook.rs 开头)
 //! 2. 比赛进行中顺手抓上下文: 属性表 (年龄/身高/26 项能力, 赛前状态前后两份)、
-//!    花名册记录 (出场表、技能位、整条 0x198 字节原文 —— 找 PID 用)
+//!    花名册记录 (出场表、技能位、整条 rec_stride 字节原文 (0x1A8; 0x198 before build 27110419) —— 找 PID 用)
 //! 3. 数值变了就重写 `<游戏根目录>\ml_stats\live.json`
 //! 4. 定稿成 `match_<首次看到的时间>.json` 的三种时机 (final_reason):
 //!    - `left_match`: 比赛单例连续 15 秒为 null = 回到菜单了
@@ -69,9 +69,9 @@ struct RosterLayout {
     team_stride: usize, // 0x58
     lineup_off: usize,  // 4
     rec_off: usize,     // 0xE8  记录视图起点
-    rec_len: usize,     // 0x198
+    rec_len: usize,     // 0x1A8 (0x198 before build 27110419)
     skill_off: usize,   // 0xC0
-    skill_bits: usize,  // 0x49
+    skill_bits: usize,  // 0x4D
 }
 
 static LAYOUT: OnceLock<Option<Layout>> = OnceLock::new();
@@ -139,7 +139,7 @@ pub const LABELS: [(usize, &str, &str, &str); 21] = [
 const CAVEATS: [&str; 5] = [
     "stats slot == roster slot (0..39): measured 2026-09-13, substitutes land in the slots the lineup points to",
     "segments: 9 dwords per id; total = first 8. Meaning of individual segments (e.g. 15-minute periods) is unverified",
-    "player_id = u64 at teamobj+0xE0+slot*0x198, the full 64-bit dt200 PID (verified 20/20 against dt200); roster_record_hex starts 8 bytes after it",
+    "player_id = u64 at teamobj+rec_off-8+slot*rec_stride (0xE0+slot*0x1A8 since build 27110419, 0x198 before), the full 64-bit dt200 PID (verified 20/20 against dt200 on the 0x198 layout); roster_record_hex starts 8 bytes after it",
     "attributes are captured while the player is on the pitch; form = after pre-match condition, base = file value",
     "labels marked inferred may be swapped with a twin id; see labels[].confidence",
 ];

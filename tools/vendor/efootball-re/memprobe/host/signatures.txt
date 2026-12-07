@@ -39,20 +39,29 @@ attr_array | 48 8D 81 ?? ?? ?? ?? C3 | attr_form_off@3:u32 | at=attr_array
 # So the pattern spans both, team_obj + int3 padding + the sibling, and only team_obj starts it.
 team_obj | 83 FA 01 76 ?? 48 8B 81 ?? ?? ?? ?? C3 48 63 C2 48 6B C0 ?? 48 8B 84 08 ?? ?? ?? ?? C3 CC CC CC 83 FA 01 76 ?? 48 8B 81 ?? ?? ?? ?? C3 48 63 C2 48 6B C0 ?? 48 8B 84 08 ?? ?? ?? ?? C3 | team_obj_off@8:u32 team_stride@19:u8
 
-# 技能位测试 @0x1442C0000
-skill_test | 83 FA ?? 73 ?? 8B C2 83 E2 1F 48 C1 E8 05 8B 84 81 ?? ?? ?? ?? 0F B6 CA D3 E8 83 E0 01 C3 | skill_bits@2:u8 skill_off@17:u32
+# 技能判定(sel, id, teamobj) @0x14643CC50 (build 27110419; was @0x1443307A0 on 25359256): sel%11 (魔数 0xBA2E8BA3), 调花名册访问器, 尾跳技能位测试
+# 2026-12-07: the =skill_test constraint is gone. The tail jump now goes to a gated skill test (below),
+# and the old ungated shape matches a sibling that reads +0xCC instead. This pattern hits once on its own.
+skill_by_sel | 40 53 48 83 EC 20 8B DA 83 F9 ?? 77 ?? B8 A3 8B 2E BA F7 E1 C1 EA 03 6B C2 0B 2B C8 EB ?? 33 C9 8B D1 49 8B C8 E8 ?? ?? ?? ?? 8B D3 48 8B C8 48 83 C4 20 5B E9 ?? ?? ?? ?? | roster_rec@38:call skill_tail@53:call
 
-# 技能判定(sel, id, teamobj) @0x1442E2640: sel%11 (魔数 0xBA2E8BA3), 调花名册访问器, 尾跳技能位测试
-skill_by_sel | 40 53 48 83 EC 20 8B DA 83 F9 ?? 77 ?? B8 A3 8B 2E BA F7 E1 C1 EA 03 6B C2 0B 2B C8 EB ?? 33 C9 8B D1 49 8B C8 E8 ?? ?? ?? ?? 8B D3 48 8B C8 48 83 C4 20 5B E9 ?? ?? ?? ?? | roster_rec@38:call skill_tail@53:call=skill_test
+# 技能位测试 @0x14641C310 (build 27110419; was the ungated @0x144311520 on 25359256), reached from skill_by_sel's tail jump.
+# Since build 27110419 it checks the record (call), a global and its +0x5F8 object (call) first, then
+# tests bit id of the record's skill dwords: cmp ebx,bits; jae; ... mov edx,[rdi+rax*4+off]; shr; bt.
+# The ungated sibling right after it (0x14641C390, same bit count) reads +0xCC; skill_by_sel does not call it.
+skill_test | 48 89 5C 24 08 57 48 83 EC 20 8B DA 48 8B F9 E8 ?? ?? ?? ?? 84 C0 74 ?? 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8B 88 ?? ?? ?? ?? 48 85 C9 74 ?? 8B D3 E8 ?? ?? ?? ?? 84 C0 74 ?? 83 FB ?? 73 ?? 8B C3 83 E3 1F 48 C1 E8 05 0F B6 CB 8B 94 87 ?? ?? ?? ?? D3 EA 0F BA E2 00 73 ?? | skill_bits@61:u8 skill_off@79:u32 | at=skill_tail
 
-# 花名册记录视图(teamobj, idx) @0x1442C3050。兄弟 0x1442C2DF0 只差 +0xA8
-roster_rec | 4C 8B C1 83 FA ?? 7C ?? 48 8D 81 ?? ?? ?? ?? C3 48 63 C2 48 63 4C 81 ?? 83 F9 ?? 73 ?? 48 69 C9 ?? ?? ?? ?? 4C 03 C1 49 8D 80 ?? ?? ?? ?? C3 | roster_slots@5:u8 lineup_off@23:u8 rec_stride@32:u32 rec_off@42:u32 | at=roster_rec
+# 花名册记录视图(teamobj, idx) @0x14641F630 (build 27110419; was @0x1443145A0 on 25359256)。兄弟只差 +0xA8
+# 2026-12-07: same meaning, new shape: cmp edx,slots; jge; movsxd rax,edx; movsxd rdx,[rcx+rax*4+lineup];
+# cmp rdx,slots; jae; imul rax,rdx,stride; add rcx,rax; lea rax,[rcx+off]; ret. The stride grew 0x198 -> 0x1A8.
+roster_rec | 83 FA ?? 7D ?? 48 63 C2 48 63 54 81 ?? 48 83 FA ?? 73 ?? 48 69 C2 ?? ?? ?? ?? 48 03 C8 48 8D 81 ?? ?? ?? ?? C3 | roster_slots@2:u8 lineup_off@12:u8 rec_stride@22:u32 rec_off@32:u32 | at=roster_rec
 
 # 统计球员块(mgr, team, idx) @0x1442E6640
 player_block | 33 C0 44 8B CA 83 FA 01 4C 8B D1 44 0F 47 C8 45 85 C0 78 ?? 41 83 F8 ?? 72 ?? 44 8B C0 41 8B C0 48 69 D0 ?? ?? ?? ?? 41 8B C1 48 69 C8 ?? ?? ?? ?? 49 8D 04 12 48 81 C1 ?? ?? ?? ?? 48 03 C1 C3 | stat_slots@23:u8 player_stride@35:u32 stats_team_stride@45:u32 players_off@56:u32
 
-# 球队合计循环 @0x14431B4DA (函数 0x14431B4C0 +0x1A)。另有一处同形的 (0x144A2CFFA), 用块偏移/槽距约束挑
-team_total | 33 FF 48 8D 99 ?? ?? ?? ?? 41 8B E8 44 8B F2 8D 77 ?? 0F 1F 40 00 44 8B C5 41 8B D6 48 8B CB E8 ?? ?? ?? ?? 03 F8 48 81 C3 ?? ?? ?? ?? 48 83 EE 01 75 ?? | total_players_off@5:u32=players_off stats_get@32:call total_stride@41:u32=player_stride
+# 球队合计循环 @0x14647536A (函数 0x146475350 +0x1A; build 27110419, was @0x14436957A on 25359256)。用块偏移/槽距约束挑
+# 2026-12-07: the prologue was reordered (mov ebp,r8d; lea rbx,[rcx+off]; mov r14d,edx; xor edi,edi;
+# mov esi,slots; 2-byte nop). The pattern starts at mov ebp,r8d; the call and stride captures keep offsets 32/41.
+team_total | 41 8B E8 48 8D 99 ?? ?? ?? ?? 44 8B F2 33 FF BE ?? ?? ?? ?? 66 90 44 8B C5 41 8B D6 48 8B CB E8 ?? ?? ?? ?? 03 F8 48 81 C3 ?? ?? ?? ?? 48 83 EE 01 75 ?? | total_players_off@6:u32=players_off stats_get@32:call total_stride@41:u32=player_stride
 
 # 统计取值(块, id, half) @0x1443378C0。兄弟 0x144339670 同形。half 跳转表: lea rcx,[rip-X] 是映像基址, 位移是表 RVA
 stats_get | 4C 8B C9 83 FA ?? 0F 87 ?? ?? ?? ?? 41 83 F8 05 0F 87 ?? ?? ?? ?? 49 63 C0 48 8D 0D ?? ?? ?? ?? 44 8B 84 81 ?? ?? ?? ?? 4C 03 C1 41 FF E0 | max_id@5:u8 image_base@28:rip jump_table@36:u32 | at=stats_get
