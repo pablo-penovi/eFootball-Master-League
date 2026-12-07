@@ -3,7 +3,7 @@
 tactics_load.py — load eFootball's teams + coach tactics into the master DB.
 
 Populates the "coach tactics" requirement from the decoded tables:
-  Team.bin              team_id @12, coach_id @0, name @396
+  Team.bin              team_id @12, coach_id @0, name @396 (via tools/team_bin.py)
   Coach.bin (176 B)     coach_id @0, preferred formation @21 (stored x4), playstyle @22 (0-4)
   TacticsFormation.bin  (role u32 @0, formation_id u32 @4, y @8, x @9, slot @10) — 11 per shape
   Tactics.bin (12 B)    team_id @0, formation_id @4, style @8, phase @9 (0=in-poss, 1=out)
@@ -22,6 +22,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools" / "vendor" / "sider"))
 import wesys   # noqa: E402
+import team_bin   # noqa: E402
 
 PESDB = REPO / "bins" / "common" / "etc" / "pesdb"
 PLAYSTYLES = {0: "Possession", 1: "Quick Counter", 2: "Long Ball Counter", 3: "Long Ball", 4: "Out Wide", 5: "Overload"}
@@ -51,10 +52,9 @@ def main() -> int:
     con.execute("BEGIN")
     # eFootball teams (base) + coach philosophy
     team_ids = set()
-    for off in range(0, len(team), 1600):
-        tid = struct.unpack_from("<I", team, off + 12)[0]
-        cid = struct.unpack_from("<I", team, off + 0)[0]
-        name = team[off + 396:off + 396 + 48].split(b"\0")[0].decode("utf-8", "replace")
+    for t in team_bin.teams(team):          # either record size (tools/team_bin.py)
+        tid, name = t.team_id, t.name
+        cid = struct.unpack_from("<I", team, t.offset + 0)[0]
         if not name.strip():
             continue
         team_ids.add(tid)

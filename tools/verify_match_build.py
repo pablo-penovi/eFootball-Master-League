@@ -36,6 +36,7 @@ sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "tools" / "vendor" / "sider"))
 import wesys                                        # noqa: E402
 import pesdb                                        # noqa: E402
+import team_bin                                     # noqa: E402
 from play_match import _norm_club, _name_matches, _pnorm, _pos_cat, _style_table  # noqa: E402
 
 PESDB = "common/etc/pesdb/"
@@ -169,11 +170,10 @@ def main() -> int:
         if blob is None:
             sys.exit("Team.bin not in base CPK")
         tb = wesys.unpack_wesys_payload(blob)
-        for off in range(0, len(tb), 1600):
-            tid = struct.unpack_from("<I", tb, off + 12)[0]
-            nm = tb[off + 396:off + 396 + 48].split(b"\0")[0].decode("utf-8", "replace").strip()
+        for t in team_bin.teams(tb):
+            nm = t.name.strip()
             if nm and _norm_club(nm) == _norm_club(name):
-                return tid, nm
+                return t.team_id, nm
         sys.exit(f"no in-game slot for {name!r}")
 
     home_slot, home_game_name = slot_of(args.home_id)

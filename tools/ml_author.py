@@ -5,7 +5,7 @@ ml_author.py — author real squads into an eFootball CPK tree by clone-and-edit
 Given a squad spec (real clubs + real player names/positions) and a host league of existing
 team slots, this:
 
-  1. renames each host team to the real club name (Team.bin, in-place name field),
+  1. renames each host team to the real club name (Team.bin, every language slot, via team_bin),
   2. for each real player, clones a POSITION-MATCHED, LOW-RATED existing player as a donor
      (so the bit-packed attributes and position are inherited, never hand-encoded), stamps a
      fresh PID and the real name into Player.bin, and clones the donor's PlayerAppearance so
@@ -45,6 +45,7 @@ sys.path.insert(0, str(REPO / "tools" / "vendor" / "sider"))
 sys.path.insert(0, str(REPO / "tools"))
 import wesys   # noqa: E402
 import pesdb   # noqa: E402
+import team_bin   # noqa: E402
 from ability_bits import write_abilities as _write_abilities   # noqa: E402
 from skill_bits import write_skills as _write_skills           # noqa: E402
 from playstyle_secondary import write_secondary as _write_secondary  # noqa: E402
@@ -160,6 +161,10 @@ class Tree:
         self.appear = bytearray(wesys.unpack_wesys_payload(self.app_blob))
         self.assign = bytearray(wesys.unpack_wesys_payload(self.pa_blob))
         self.teamp = bytearray(wesys.unpack_wesys_payload(self.team_blob))
+        try:
+            team_bin.prove_round_trip(bytes(self.teamp))   # the write gate, before any edit
+        except ValueError as exc:                          # LayoutError or RoundTripError
+            sys.exit(f"{self.team}: {exc}")
         # index Player.bin donor records by PID
         self.player_idx = {}
         for k in range(len(self.player) // PLAYER_REC):
@@ -239,14 +244,8 @@ class Tree:
         return True
 
     def rename_team(self, team_id: int, name: str):
-        for b in range(0, len(self.teamp), 1600):
-            if struct.unpack_from("<I", self.teamp, b + 12)[0] == team_id:
-                ns = b + 396
-                self.teamp[ns:ns + 490] = b"\x00" * 490
-                enc = name.encode("utf-8")[:480]
-                self.teamp[ns:ns + len(enc)] = enc
-                return True
-        return False
+        """Every language slot of the team's Team.bin record (tools/team_bin.py, either layout)."""
+        return team_bin.rename(self.teamp, team_id, team_bin.fit(name))
 
     def assign_slot(self, team_id: int, slot_index: int, new_pid: int, shirt: int | None):
         """Overwrite an existing squad slot's occupant. Headcount unchanged."""

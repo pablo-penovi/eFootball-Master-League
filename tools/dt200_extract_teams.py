@@ -18,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from vendor.sider.wesys import unpack_wesys_payload
+import team_bin
 
 PESDB = ROOT / "build/tree_base/common/etc/pesdb"
 
@@ -32,10 +33,7 @@ def main():
     pa = load("PlayerAssignment.bin")
     ctl = load("CategoryTeamList.bin")
 
-    names = {}                                    # team id -> english placeholder name
-    for r in range(len(team) // 1600):
-        tid = struct.unpack_from("<I", team, r * 1600 + 12)[0]
-        names[tid] = team[r * 1600 + 396:r * 1600 + 396 + 48].split(b"\0")[0].decode("utf-8", "replace")
+    names = {t.team_id: t.name for t in team_bin.teams(team)}   # team id -> english placeholder name
 
     pname = {}                                    # card id -> latin full name (field 3 @271)
     prate = {}                                    # card id -> overall (byte 68, best-effort)

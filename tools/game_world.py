@@ -61,6 +61,7 @@ sys.path.insert(0, str(TOOLS))
 sys.path.insert(0, str(TOOLS / "vendor" / "sider"))
 import cpk_patch  # noqa: E402
 import pesdb  # noqa: E402
+import team_bin  # noqa: E402
 import wesys  # noqa: E402
 
 READER_VERSION = 2
@@ -216,12 +217,9 @@ def decode_teams(arch: Archive) -> dict[int, dict]:
     data = arch.table("Team.bin")
     if data is None:
         raise WorldError(f"{arch.label}: no Team.bin")
-    teams = {}
-    for r in range(len(data) // 1600):
-        rec = data[r * 1600:(r + 1) * 1600]
-        tid = struct.unpack_from("<I", rec, 12)[0]
-        teams[tid] = {"id": tid, "name": _text(rec[396:444]), "short_name": _text(rec[886:894]) or None}
-    return teams
+    # tools/team_bin.py: either record size (1,600 or 1,736 from build 27110419)
+    return {t.team_id: {"id": t.team_id, "name": t.name.strip(), "short_name": t.abbr.strip() or None}
+            for t in team_bin.teams(data)}
 
 
 def decode_tactics(arch: Archive) -> tuple[dict[int, list[tuple[int, int, int, int]]],

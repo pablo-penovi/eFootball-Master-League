@@ -57,6 +57,7 @@ from ability_bits import ABILITY_BITS                      # noqa: E402  (the 26
 from ml_author import POS_MAP                              # noqa: E402  (writeback position map)
 from playstyle_bits import _pos_cat                        # noqa: E402
 from playstyle_secondary import STYLE_INDEX                # noqa: E402
+import team_bin                                            # noqa: E402
 
 DB = REPO / "build" / "master.db"
 CATALOG = REPO / "build" / "catalog.json"
@@ -100,7 +101,7 @@ BAND_CASE = f"""CASE
 SECONDARY_BASIC_OK = {"Basic", "Box-to-Box", "Anchor Man"}
 
 NAME_BYTES_MAX = 60      # Player.bin name fields: 61 bytes, ml_author cuts at [:60]
-TEAM_NAME_BYTES_MAX = 480  # Team.bin name field: 490 bytes, rename cuts at [:480]
+TEAM_NAME_BYTES_MAX = team_bin.SLOT - 1  # 69: a Team.bin name slot is 70 bytes, NUL included
 
 
 def gk_alias(style: str) -> str:

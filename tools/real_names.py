@@ -9,7 +9,7 @@ identified is in its _about). This tool makes the dt200 we build from the single
   1. resolve the list against the snapshot (dt200_console_all.cpk): every entry must name exactly
      one Team.bin record, or nothing is written
   2. write build/dt200_renames.json + build/dt200_comp_renames.json and run tools/dt200_rename.py,
-     which edits build/tree_base under its round-trip gates (Team.bin @396, all 21 language slots of
+     which edits build/tree_base under its round-trip gates (every language slot of Team.bin and
      CompetitionUnit.bin, the league lists re-sorted)
   3. patch the snapshot archive from that tree through cpk_patch's gates, so the dt200 the world is
      built from — and every Play Match starts from — carries the names
@@ -37,6 +37,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 import cpk_patch  # noqa: E402
 import game_world as gw  # noqa: E402
+import team_bin  # noqa: E402
 
 NAMES = REPO / "tools" / "data" / "real_names.json"
 SNAPSHOT = REPO / "dt200_console_all.cpk"
@@ -69,8 +70,8 @@ def resolve(spec: dict, teams: dict[int, dict]) -> dict[int, str]:
         else:
             out[int(tid)] = real
     for tid, real in out.items():
-        if len(real.encode("utf-8")) > 47:
-            problems.append(f"{real!r} is longer than Team.bin's 47-byte name field")
+        if len(real.encode("utf-8")) > team_bin.SLOT - 1:
+            problems.append(f"{real!r} is longer than Team.bin's {team_bin.SLOT - 1}-byte name slot")
     if problems:
         raise SystemExit("real_names.json does not fit this dt200:\n  " + "\n  ".join(problems))
     return {tid: real for tid, real in out.items() if teams[tid]["name"] != real}

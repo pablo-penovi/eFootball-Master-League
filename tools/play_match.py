@@ -59,6 +59,7 @@ from rfs_import import RfsDb          # noqa: E402
 from rfs_translate import translate    # noqa: E402
 import wesys                           # noqa: E402
 import pesdb                           # noqa: E402
+import team_bin                        # noqa: E402
 import kit_author                      # noqa: E402
 import cpk_patch                       # noqa: E402
 import match_condition                 # noqa: E402
@@ -129,22 +130,17 @@ def real_team_slots() -> dict[str, tuple[int, str]]:
     carry real faces, portraits, kits, badges and leagues, so we prefer them over placeholder hosts."""
     team = wesys.unpack_wesys_payload((TREE_BASE / "common/etc/pesdb/Team.bin").read_bytes())
     slots: dict[str, tuple[int, str]] = {}
-    for off in range(0, len(team), 1600):
-        tid = struct.unpack_from("<I", team, off + 12)[0]
-        nm = team[off + 396:off + 396 + 48].split(b"\0")[0].decode("utf-8", "replace").strip()
+    for t in team_bin.teams(team):
+        nm = t.name.strip()
         if nm:
-            slots.setdefault(_norm_club(nm), (tid, nm))
+            slots.setdefault(_norm_club(nm), (t.team_id, nm))
     return slots
 
 
 def real_team_ids() -> dict[int, tuple[int, str]]:
     """Every Team.bin team in the pristine tree by id -> (team_id, name)."""
     team = wesys.unpack_wesys_payload((TREE_BASE / "common/etc/pesdb/Team.bin").read_bytes())
-    out = {}
-    for off in range(0, len(team), 1600):
-        tid = struct.unpack_from("<I", team, off + 12)[0]
-        out[tid] = (tid, team[off + 396:off + 444].split(b"\0")[0].decode("utf-8", "replace").strip())
-    return out
+    return {t.team_id: (t.team_id, t.name.strip()) for t in team_bin.teams(team)}
 
 
 def base_team_slot(db_path: str, team_id: int, by_id: dict) -> tuple[int, str] | None:
@@ -490,22 +486,23 @@ def _meta(db_path: str, key: str) -> str | None:
 def rename_slot(tree: Path, slot_id: int, real_name: str) -> bool:
     """
     Give the in-game team its REAL name (eFootball ships unlicensed fakes: 'Manchester B',
-    'Leeds W'). Team.bin: 1600-byte records, team_id u32@12, name field @396 (490 bytes, zero
-    padded). Full-rebuild path, so the WESYS repack may change size freely.
+    'Leeds W'). The name goes into every language slot of the slot's Team.bin record, through
+    tools/team_bin.py, which reads either record size (1,600 or 1,736 bytes) and refuses a
+    payload that does not round-trip byte-exact. Full-rebuild path, so the WESYS repack may
+    change size freely.
     """
     team_path = tree / "common/etc/pesdb/Team.bin"
     blob = team_path.read_bytes()
     payload = bytearray(wesys.unpack_wesys_payload(blob))
-    for off in range(0, len(payload), 1600):
-        if struct.unpack_from("<I", payload, off + 12)[0] == slot_id:
-            ns = off + 396
-            payload[ns:ns + 490] = b"\x00" * 490
-            enc = real_name.encode("utf-8")[:480]
-            payload[ns:ns + len(enc)] = enc
-            team_path.write_bytes(wesys.pack_wesys_container(
-                bytes(payload), key_nibble=blob[1] & 0x0F, compression_level=1))
-            return True
-    return False
+    try:
+        team_bin.prove_round_trip(bytes(payload))
+    except ValueError as exc:      # LayoutError or RoundTripError
+        sys.exit(f"{team_path}: {exc}")
+    if not team_bin.rename(payload, slot_id, team_bin.fit(real_name)):
+        return False
+    team_path.write_bytes(wesys.pack_wesys_container(
+        bytes(payload), key_nibble=blob[1] & 0x0F, compression_level=1))
+    return True
 
 
 def _club_kit_colors(db_path: str, team_id: int) -> tuple[kit_author.Kit, str]:

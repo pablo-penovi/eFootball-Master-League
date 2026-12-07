@@ -112,7 +112,7 @@ python tools/pesdb_census.py coverage <file> --table "Player.bin/400" --show-unk
 | `Player.bin` /392 | — | 392 × 34,303 | **93.3%** | 1.9% | 4.8% |
 | `PlayerAssignment.bin` v1 | 24 × 23,687 | — | **100%** | 0% | 0% |
 | `PlayerAssignment.bin` v2 | — | 24 × 23,163 | **100%** | 0% | 0% |
-| `Team.bin` | 1,600 × 981 | 1,600 × 975 | **94.1%** | 3.9% | 2.0% |
+| `Team.bin` | 1,600 × 981 (1,736 × 984 from build 27110419) | 1,600 × 975 | **94.1%** | 3.9% | 2.0% |
 | `BootsList.bin` | 16 × 23,519 | 16 × 34,303 | **100%** | — | 0% |
 | `GloveList.bin` | 16 × 394 | 16 × 1,013 | **100%** | — | 0% |
 | `PlayerAppearance.bin` | 64 × 23,519 | 64 × 34,303 | 13.7% named | 11.7% | 35.5% (+37% encoding-only) |
@@ -426,6 +426,31 @@ without.** So Team.bin caches squad composition rather than deriving it. The raw
 Player.bin's 6-bit age field are `<15 / 15–19 / ≥20`; a +10 bias would make those *under 25 /
 25–29 / 30+*, but the bias is inferred, so treat the raw thresholds as proven and the real-world
 labels as likely.
+
+### Build 27110419: the record grew to 1,736 bytes
+
+The Steam update of 2026-12-05 made every record 136 bytes longer: 984 records x 1,736 =
+1,708,224 bytes. The 116-byte header did not move. Team ids are still a strictly ascending
+17-bit field at bit 96, Arsenal still reads country 408 and stature 700,000, the three age
+bands still sum to 100 or 0, and the national-team flag marks exactly the 282 records with
+translations. The name array gained two 70-byte language slots: Malay at 606 ("Ireland Utara"
+for Northern Ireland) and Hindi at 1176. Dutch now sits behind Russian. The abbreviation
+moved from 886 to 956, and the 4-byte zero tail is gone (1,600 - 4 + 2 x 70 = 1,736):
+
+| offset | slots |
+|---|---|
+| 116 + 70k, k=0…11 | ja, es, sv, el, **en(396)**, tr, fr, **ms(606)**, th, ko, pt, de(886) |
+| 956 | 10-byte abbreviation |
+| 966 + 70k, k=0…10 | es-419, pt-BR, zh-Hans, **hi(1176)**, zh-Hant, it, id, ru, nl, ar, en-2(1666) |
+
+English stays at 396, so a reader that only took the English name kept working by accident.
+Anything that read the abbreviation at 886 now got the German name. The old 490-byte name write
+at 396 runs past seven language slots. `tools/team_bin.py` holds both layouts, picks one by
+record size, and refuses to write unless every record re-encodes byte-exact from its parsed
+fields. Every Team.bin reader and writer goes through it. The slot languages were read off the
+national teams' translations, and the old file was not on hand to compare slot by slot, so
+treat the labels other than `en` as likely. A rename writes every slot, so nothing depends on
+them.
 
 ### Negative results worth recording
 

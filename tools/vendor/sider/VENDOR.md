@@ -16,6 +16,19 @@ Vendored: 2026-08-19
 Downloaded verbatim, unmodified. Do not edit these in place — if a game patch rotates the
 keys, re-pull from upstream so the diff stays visible.
 
+## Deviations from upstream
+
+The vendored files stay byte-for-byte as downloaded. Where the game has outgrown them and
+upstream has nothing newer, the replacement lives in our own code beside them, and every caller
+goes there instead:
+
+| Upstream | Outgrown by | Our replacement |
+|---|---|---|
+| `pesdb.py` `TEAM_RECORD_SIZE = 1600`, `parse_team_bin()` | eFootball build 27110419 (2026-12-05): Team.bin records are 1,736 bytes. Two more 70-byte language slots, the abbreviation moved from 886 to 956, and the 4-byte zero tail is gone. Upstream has had no commits since 2026-09 (issue #4). | `tools/team_bin.py`, which reads both sizes and gates every write on a byte-exact record round-trip |
+
+Nothing in this repo calls `pesdb.parse_team_bin()` any more. If upstream ever ships a 1,736
+layout, re-pull it and compare against `tools/team_bin.py` before switching back.
+
 ## Why this makes the whole repository GPL-3.0
 
 `wesys.py` is linked into `tools/ml_apply.py`, which makes this project a derivative work.

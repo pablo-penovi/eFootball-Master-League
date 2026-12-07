@@ -60,6 +60,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 
 from game_faces import AES_BACKEND, HAVE_PIL, iostore   # noqa: E402  (AES shim + vendored reader)
+import team_bin   # noqa: E402
 
 DB = REPO / "build" / "game_world.db"
 CATALOG = REPO / "build" / "game_catalog.json"
@@ -129,8 +130,7 @@ def team_flags(cpk: Path) -> dict[int, int]:
     data = game_world.Archive("dt200", cpk).table("Team.bin")
     if data is None:
         raise SystemExit(f"{cpk}: no Team.bin")
-    return {struct.unpack_from("<I", data, r * 1600 + 12)[0]: data[r * 1600 + 115]
-            for r in range(len(data) // 1600)}
+    return {t.team_id: data[t.offset + 115] for t in team_bin.teams(data)}
 
 
 def choose(idx, tid: int, flag: int | None):
